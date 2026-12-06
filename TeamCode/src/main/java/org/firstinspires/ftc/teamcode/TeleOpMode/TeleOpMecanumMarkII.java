@@ -7,6 +7,14 @@ import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.util.ElapsedTime;
+import com.qualcomm.robotcore.util.Range;
+import com.qualcomm.robotcore.eventloop.opmode.OpMode;
+import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.util.ElapsedTime;
+import com.qualcomm.robotcore.util.Range;
+
 
 import org.firstinspires.ftc.teamcode.PositStorage;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
@@ -20,7 +28,20 @@ public class TeleOpMecanumMarkII extends OpMode {
     DcMotor intake;
     DcMotor shooter;
 
-    boolean checkingIntake = true;
+    boolean checkingIntake = false;
+    private ElapsedTime runtime = new ElapsedTime();
+    private DcMotor leftDriveB = null;
+    private DcMotor leftDriveF = null;
+    private DcMotor rightDriveB = null;
+    private DcMotor rightDriveF = null;
+    double noPower = 0.0;
+    double stopTime;
+    double delayOn = 300;
+    double deloyOff = 550;
+
+    double shooterPower = 0.0;
+
+    boolean currentShooter = false;
 
 
 
@@ -28,10 +49,19 @@ public class TeleOpMecanumMarkII extends OpMode {
 
     @Override
     public void init() {
-        //follower = Constants.create(hardwareMap);
+
         transfer = hardwareMap.get(DcMotor.class, "transfer");
         intake = hardwareMap.get(DcMotor.class, "intake");
-        shooter = hardwareMap.get(DcMotor.class, "shooter");
+        shooter = hardwareMap.get(DcMotor.class, "flywheel");
+        leftDriveB = hardwareMap.get(DcMotor.class, "left_drive_b");
+        leftDriveF = hardwareMap.get(DcMotor.class, "left_drive_f");
+        rightDriveB = hardwareMap.get(DcMotor.class, "right_drive_b");
+        rightDriveF = hardwareMap.get(DcMotor.class, "right_drive_f");
+        leftDriveF.setDirection(DcMotor.Direction.FORWARD);
+        leftDriveB.setDirection(DcMotor.Direction.FORWARD);
+        rightDriveB.setDirection(DcMotor.Direction.REVERSE);
+        rightDriveF.setDirection(DcMotor.Direction.REVERSE);
+        telemetry.addData("Aww shit here we go again...(Read this in a CJ voice)", "Initialized");
 
     }
 
@@ -39,75 +69,89 @@ public class TeleOpMecanumMarkII extends OpMode {
 
     @Override
     public void loop() {
-       // ManualDrive.driveOrHold(
-        //                    follower,
-         //                 -gamepad1.left_stick_y,
-          //                 gamepad1.left_stick_x,
-           //                gamepad1.right_stick_x
-        //);
-        //follower.manual(powers);
-        // relocalise button
-        //if (gamepad1.startWasPressed()) {
-        //    Pose cornerPose = new Pose(10.5, 10.5, Math.toRadians(90));
-            // On the fly Pose creation, we dont recommend this for Autonomous. Only accepts radians for heading
-        //    follower.setPose(cornerPose); // overrides our pose
-        //}
 
-        if ((gamepad1.xWasPressed())){
-            intake.setPower(-1);
-            checkingIntake = true;
+        /*if (gamepad1.dpadUpWasPressed()) {
+            shooterPower += 0.2;
         }
-        else if (gamepad1.bWasPressed()){
+        if (gamepad1.dpadDownWasPressed()) {
+            shooterPower -= 0.2;
+        }
+        if ((gamepad1.xWasPressed())) {
+            intake.setPower(-1.0);
+        } else if (gamepad1.bWasPressed()) {
             intake.setPower(0.0);
-            checkingIntake = false;
         }
-        if ((gamepad1.aWasPressed())){
+        if ((gamepad1.aWasPressed())) {
+            transfer.setPower(-0.33);
+        } else if (gamepad1.yWasPressed()) {
+            transfer.setPower(0.0);
+        }
+
+        if ((gamepad1.rightTriggerWasPressed() && shooterPower > 0)) {
+            transfer.setPower(1.0);
+            shooter.setPower(shooterPower);
+        }*/
+
+        if((gamepad1.bWasPressed())) {
+            boolean temp = false;
+            if(checkingIntake == false){
+                intake.setPower(-1.0);
+                temp = true;
+            }
+            else if(checkingIntake == true){
+                intake.setPower(0.0);
+                temp = false;
+            }
+            checkingIntake = temp;
+            transfer.setPower(-1.0);
+        }
+        if((gamepad1.rightBumperWasPressed())){
+            intake.setPower(-1.0);
             transfer.setPower(1.0);
         }
-        else if (gamepad1.yWasPressed()){
+        if((gamepad1.leftBumperWasPressed())){
+            shooter.setPower(0.65);
             intake.setPower(0.0);
+            transfer.setPower(-1.0);
         }
-        shooter.setPower(gamepad1.right_trigger);
+        if(gamepad1.dpadUpWasPressed()){
+            shooterPower += 0.05;
+            shooter.setPower(shooterPower);
+        }
+        if(gamepad1.dpadDownWasPressed()){
+            shooterPower -= 0.05;
+            shooter.setPower(shooterPower);
+        }
 
 
-        //ManualDrive.driveOrHold(
-        //            follower,
-        //            -gamepad1.left_stick_y,
-        //            gamepad1.left_stick_x,
-        //            gamepad1.right_stick_x
-        //    );
-        /* This here is for this for a holding in order for the robot to not be pushed around when the
 
 
-    //@Override
-        //public void loop() {
-        //    DrivePowers powers = ManualDrive.fieldCentric(
-        //            -gamepad1.left_stick_y,
-        //            gamepad1.left_stick_x,
-        //            gamepad1.right_stick_x,
-        //            follower.pose().heading()
-        //    );
-        //
-        //    follower.manual(powers);
-        //    follower.update();
-        //}
 
-        /* If it preferred by the driver for the motions to be relative to the way that he is facing; the code has been implemented here */
-        //follower.manual(powers);
-        //follower.update();
-        //Pose robotPose = follower.pose(); // returns a Pose object
-        //telemetry.addData("Robot X", robotPose.x());
-        //telemetry.addData("Robot Y", robotPose.y());
-        //telemetry.addData("Robot Heading", Math.toDegrees(robotPose.heading()));
-        telemetry.addData("aww shit here we go again", "Intialized");
-        //follower.update();
-    }
-    @Override
-    public void start(){
+        double leftPower;
+        double rightPower;
 
-        //follower.setPose(PositStorage.autonomousEndPose);
-        //follower.update();
+        double drive = -gamepad1.left_stick_y;   // Y-axis for forward/back
+        double turn = gamepad1.right_stick_x;   // X-axis for rotation
+        double strafe = gamepad1.left_stick_x;   // X-axis for strafing
+
+        // Mecanum power calculation (arcade mode)
+        double fLeftPow = Range.clip(drive + turn + strafe, -1, 1);
+        double bLeftPow = Range.clip(drive + turn - strafe, -1, 1);
+        double fRightPow = Range.clip(drive - turn - strafe, -1, 1);
+        double bRightPow = Range.clip(drive - turn + strafe, -1, 1);
+
+        // Set motor powers
+        leftDriveF.setPower(fLeftPow);
+        leftDriveB.setPower(bLeftPow);
+        rightDriveF.setPower(fRightPow);
+        rightDriveB.setPower(bRightPow);
+
+
+        telemetry.addData("Current Shooting Power", shooter.getPower());
+        telemetry.addData("Intake Direction" , intake.getPower());
+        telemetry.addData("Transfer Current Direction" , transfer.getPower());
+        telemetry.update();
+
 
     }
-
 }
