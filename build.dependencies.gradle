@@ -1,7 +1,7 @@
 repositories {
     mavenCentral()
     maven { url 'https://repo.dairy.foundation/releases/'}
-    maven { url = "https://mymaven.bylazer.com//releases"}
+    maven { url = "https://mymaven.bylazar.com//releases"}
     google() // Needed for androidx
     maven {url = 'https://maven.brott.dev/'}
 }
@@ -20,6 +20,6 @@ dependencies {
     implementation 'com.pedropathing:revhub:3.0.2'
     implementation 'com.pedropathing:tuning:1.0.3'
     implementation 'com.pedropathing.ivy:pedro:1.1.1'
-    implementation 'com.bylazer:fullpanels:1.0.20'
+    implementation 'com.bylazar:fullpanels:1.0.20'
     implementation 'com.acmerobotics.dashboard:dashboard:0.6.0'
 }
