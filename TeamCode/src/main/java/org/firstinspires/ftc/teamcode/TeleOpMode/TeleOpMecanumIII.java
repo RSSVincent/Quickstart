@@ -6,9 +6,11 @@ import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 
 import org.firstinspires.ftc.teamcode.pedro.Constants;
+import org.firstinspires.ftc.teamcode.HiveCalc;
 
 
 
@@ -34,6 +36,24 @@ public class TeleOpMecanumIII extends OpMode {
     private DcMotor leftDriveF = null;
     private DcMotor rightDriveB = null;
     private DcMotor rightDriveF = null;
+    private HiveCalc.Alliance alliance =
+            HiveCalc.Alliance.RED;
+
+    private boolean autoAimEnabled = false;
+    private boolean previousAimButton = false;
+
+    private Pose shootingPose;
+
+    private long shooterReadySince = 0;
+
+    private boolean readyToShoot = false;
+
+    private static final double HEADING_TOLERANCE =
+            Math.toRadians(3);
+
+    private static final double POSITION_TOLERANCE = 0.5;
+
+    private static final double RPM_TOLERANCE = 75;
 
 
     /**
@@ -60,9 +80,18 @@ public class TeleOpMecanumIII extends OpMode {
 
     DcMotor transfer;
     DcMotor intake;
-    DcMotor shooter;
+    DcMotorEx shooter;
+
 
     boolean checkingIntake = false;
+
+    double targetRPM = 0;
+    double actualRPM = 0;
+    double targetTPS = 0;
+
+    boolean shooterEnabled = false;
+
+    final double TICKS_PER_REV = 103.8;
 
 
 
@@ -74,7 +103,7 @@ public class TeleOpMecanumIII extends OpMode {
 
         transfer = hardwareMap.get(DcMotor.class, "transfer");
         intake = hardwareMap.get(DcMotor.class, "intake");
-        shooter = hardwareMap.get(DcMotor.class, "shooter");
+        shooter = hardwareMap.get(DcMotorEx.class, "shooter");
         leftDriveB = hardwareMap.get(DcMotor.class, "left_drive_b");
         leftDriveF = hardwareMap.get(DcMotor.class, "left_drive_f");
         rightDriveB = hardwareMap.get(DcMotor.class, "right_drive_b");
@@ -83,6 +112,10 @@ public class TeleOpMecanumIII extends OpMode {
         leftDriveB.setDirection(DcMotor.Direction.FORWARD);
         rightDriveB.setDirection(DcMotor.Direction.REVERSE);
         rightDriveF.setDirection(DcMotor.Direction.REVERSE);
+        shooter.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
+        shooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+
+        shooter.setVelocityPIDFCoefficients(10,0 ,0, 12); // Remember to change this as these are placeholders
         telemetry.addData("Aww shit here we go again...(Read this in a CJ voice)", "Initialized");
     }
 
@@ -98,6 +131,9 @@ public class TeleOpMecanumIII extends OpMode {
 
         follower.localizer.update();
         Pose pose = follower.pose();
+
+        double robotX = pose.x();
+        double robotY = pose.y();
 
         /**
          * We want to ask: How far does my robot have to rotate in order to face the blue hive? In order to do this, we need to take the difference between
@@ -165,12 +201,25 @@ public class TeleOpMecanumIII extends OpMode {
         double rotate = pTerm + dTerm;
         drive(-rotate);
 
+        double redDistance = HiveCalc.getDistance(robotX, robotY, HiveCalc.Alliance.RED);
+        double blueDistance = HiveCalc.getDistance(robotX, robotY, HiveCalc.Alliance.BLUE);
+
+        if (shooterEnabled){
+            targetTPS = HiveCalc.rpmToTPS(targetRPM);
+            shooter.setVelocity(targetRPM);
+        } else {
+            shooter.setVelocity(0);
+        }
+
+        actualRPM = HiveCalc.tpsToRPM((shooter.getVelocity()));
         lastError = error;
         lastRuntime = currentRuntime;
 
-        telemetry.addData("X (in)", pose.x());
-        telemetry.addData("Y (in)", pose.y());
+        telemetry.addData("X (in)", robotX);
+        telemetry.addData("Y (in)", robotY);
         telemetry.addData("Heading (rad)", pose.heading());
+        telemetry.addData("Distance from Red Hive" , redDistance);
+        telemetry.addData("Distance from Blue Hive" , blueDistance);
         telemetry.update();
     }
 
@@ -213,16 +262,18 @@ public class TeleOpMecanumIII extends OpMode {
             checkingIntake = temp;
             transfer.setPower(-1.0);
         }
-        if((gamepad1.rightBumperWasPressed())){
-            shooter.setPower(0.65);
+        if((gamepad1.leftTriggerWasPressed())){
+
             intake.setPower(-1.0);
             transfer.setPower(1.0);
         }
         if((gamepad1.leftBumperWasPressed())){
-            shooter.setPower(0.65);
+
             intake.setPower(0.0);
             transfer.setPower(-1.0);
         }
+
+
 
         leftDriveF.setPower(fLeftPow / scale);
         leftDriveB.setPower(bLeftPow / scale);
@@ -230,10 +281,8 @@ public class TeleOpMecanumIII extends OpMode {
         rightDriveB.setPower(bRightPow / scale);
 
 
-        telemetry.addData("Current Shooting Power", shooter.getPower());
-        telemetry.addData("Intake Direction" , intake.getPower());
-        telemetry.addData("Transfer Current Direction" , transfer.getPower());
-        telemetry.update();
+
+
 
     }
 }
