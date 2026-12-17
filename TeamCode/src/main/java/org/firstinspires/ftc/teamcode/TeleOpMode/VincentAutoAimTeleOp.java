@@ -45,9 +45,9 @@ public class VincentAutoAimTeleOp extends OpMode {
     // =================================================================
 
     // ----- Mechanism speeds (encoder ticks per second; max about 2800) -----
-    public static double INTAKE_VELOCITY   = 1300;
-    public static double TRANSFER_VELOCITY = 1500;
-    public static double SHOOTER_VELOCITY  = 1300;   // manual speed (the last-resort fallback, see SECTION C)
+    public static double INTAKE_VELOCITY   = 2800;
+    public static double TRANSFER_VELOCITY = 2800;
+    public static double SHOOTER_VELOCITY  = 1450;   // manual speed (the last-resort fallback, see SECTION C)
 
     // =================================================================
     // === SECTION A: WHERE AUTO-AIM IS ALLOWED  (the aim zones) ========
@@ -90,10 +90,10 @@ public class VincentAutoAimTeleOp extends OpMode {
     //   c.headingFeedback.set(Controller.proportional(3.5555...))
     // so 3.56 is the P gain you already tuned for heading. AIM_KD and AIM_KS are
     // starting guesses (Pedro's tuning doesn't give an equivalent), so tune those.
-    public static double AIM_KP = 3.56;    // power per radian of error. Too low = lazy, too high = wobbles
-    public static double AIM_KD = 0.10;    // brake. Raise it if the robot overshoots / wobbles
+    public static double AIM_KP = 4;    // power per radian of error. Too low = lazy, too high = wobbles
+    public static double AIM_KD = 0.259;    // brake. Raise it if the robot overshoots / wobbles
     public static double AIM_KS = 0.05;    // minimum power to get moving. Raise if it stalls just short
-    public static double AIM_MAX_POWER = 0.5;       // cap on turning power (0..1) for safety
+    public static double AIM_MAX_POWER = 1;       // cap on turning power (0..1) for safety
     public static double AIM_DEADBAND_DEG = 1.0;    // inside this many degrees: stop turning
 
     // TURRET FEEL: "feedforward". When you drive past the hive, the direction to the hive
@@ -120,8 +120,12 @@ public class VincentAutoAimTeleOp extends OpMode {
     // like aim, otherwise the stick directions keep spinning around with the robot.
     // DRIVER_FORWARD_FIELD_DEG = which field direction "stick up" means.
     //   90 = toward +Y (same as TeleOpMecanumIV). Use -90 if you drive from the other end.
-    public static boolean FIELD_CENTRIC = true;
+    public static boolean FIELD_CENTRIC = false;
     public static double DRIVER_FORWARD_FIELD_DEG = 90;
+
+    // Draw the robot, hive and aim line on the Panels Field view.
+    // Turn it off in Panels if the drawing ever causes trouble.
+    public static boolean DRAW_FIELD = true;
 
     // =================================================================
     // === SECTION C: SHOOTER SPEED CHOICE ==============================
@@ -159,7 +163,7 @@ public class VincentAutoAimTeleOp extends OpMode {
     // =================================================================
     private static final boolean INTAKE_REVERSED   = true;
     private static final boolean TRANSFER_REVERSED = false;
-    private static final boolean SHOOTER_REVERSED  = true;
+    private static final boolean SHOOTER_REVERSED  = false;
 
     // =================================================================
     // LOOKUP TABLE (SECTION C, option 3)   distance to hive in INCHES -> shooter ticks/sec
@@ -222,6 +226,7 @@ public class VincentAutoAimTeleOp extends OpMode {
         // Same call TeleOpMecanumIV uses. (This is your PID-tuned Pedro setup.)
         follower = Constants.create(hardwareMap);
         applyStartPose();
+        VincentPanelsDrawing.init();      // set up the Panels field view
 
         // --- Drive motors: same names and directions as the team's code ---
         leftDriveF  = hardwareMap.get(DcMotor.class, "left_drive_f");
@@ -386,7 +391,7 @@ public class VincentAutoAimTeleOp extends OpMode {
 
         double drive;
         double strafe;
-        if (FIELD_CENTRIC) {
+        if (FIELD_CENTRIC || yHeld) {
             double[] moves = VincentAimLogic.fieldCentric(stickX, stickY, DRIVER_FORWARD_FIELD_DEG, robotHeading);
             drive = moves[0];
             strafe = moves[1];
@@ -454,6 +459,19 @@ public class VincentAutoAimTeleOp extends OpMode {
         intakeMotor.setVelocity(intakeTarget);
         transferMotor.setVelocity(transferTarget);
         shooterMotor.setVelocity(shooterTarget);
+
+        // ------------------------------------------------------------
+        // STEP 10b: draw on the Panels field view
+        //   blue circle + line = robot and the way it faces
+        //   red circle         = the hive
+        //   green line         = robot to hive (aimed when it matches the blue line)
+        // ------------------------------------------------------------
+        if (DRAW_FIELD) {
+            VincentPanelsDrawing.drawRobot(pose);
+            VincentPanelsDrawing.drawTarget(targetX, targetY);
+            VincentPanelsDrawing.drawAimLine(pose, targetX, targetY);
+            VincentPanelsDrawing.update();
+        }
 
         // ------------------------------------------------------------
         // STEP 11: lights (hook for later)
@@ -690,7 +708,7 @@ public class VincentAutoAimTeleOp extends OpMode {
         // so the robot still goes in the intended direction.
         double biggest = Math.max(1.0,
                 Math.max(Math.max(Math.abs(frontLeft), Math.abs(backLeft)),
-                         Math.max(Math.abs(frontRight), Math.abs(backRight))));
+                        Math.max(Math.abs(frontRight), Math.abs(backRight))));
 
         leftDriveF.setPower(frontLeft / biggest);
         leftDriveB.setPower(backLeft / biggest);

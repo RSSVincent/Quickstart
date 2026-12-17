@@ -41,9 +41,9 @@ public class AutoCodeStrat1 extends OpMode {
      * This poseFactory object specifies that our poses will use degrees instead of radians.
      */
     private final PoseFactory poseFactory = PoseFactory.degrees();
-    public static final double i_power = -0.666666666666666666667;
-    public static final double t_power = -0.666666666666666666667;
-    public static final double f_power = 1.0;
+    public static final double i_power = 0.666666666666666666667;
+    public static final double t_power = 0.666666666666666666667;
+    public static final double f_power = -1.0;
 
     public static final double waitS = 2500;
     public static final double waitL = 5000;

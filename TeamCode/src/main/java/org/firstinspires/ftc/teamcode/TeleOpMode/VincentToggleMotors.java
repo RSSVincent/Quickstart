@@ -13,7 +13,7 @@ import com.qualcomm.robotcore.hardware.DcMotorEx;           // motor class that 
 // so you can change them from a laptop browser WITHOUT re-pushing code.
 @Configurable
 // @TeleOp puts this program in the Driver Station's TeleOp dropdown with this name.
-@TeleOp(name = "Toggle Motors", group = "Competition")
+@TeleOp(name = "Vincent Toggle Motors", group = "Competition")
 // "extends OpMode" means: this class is an FTC program. (Similar to class MyClass(OpMode) in Python.)
 public class VincentToggleMotors extends OpMode {
 
@@ -25,8 +25,8 @@ public class VincentToggleMotors extends OpMode {
     // These MUST be "public static" and NOT "final" or Dashboard can't change them.
     // "double" is Java's float (a decimal number).
     public static double INTAKE_VELOCITY = 1300;
-    public static double TRANSFER_VELOCITY = 1500;
-    public static double SHOOTER_VELOCITY = 1300;
+    public static double TRANSFER_VELOCITY = 1300;
+    public static double SHOOTER_VELOCITY = 1500;
 
     // ---------- MOTOR OBJECTS ----------
     // Java needs you to declare a variable's type before using it.

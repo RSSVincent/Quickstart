@@ -62,6 +62,15 @@ public class TeleOpMecanumMarkII extends OpMode {
         rightDriveB.setDirection(DcMotor.Direction.REVERSE);
         rightDriveF.setDirection(DcMotor.Direction.REVERSE);
         telemetry.addData("Aww shit here we go again...(Read this in a CJ voice)", "Initialized");
+        // --- POSITION TRACKING (Pinpoint, through Pedro) ---
+// Constants.create builds the follower using your tuned Pedro settings,
+// including the Pinpoint. (Python: follower = make_follower(hardware_map))
+        follower = Constants.create(hardwareMap);
+
+// Tell Pedro where the robot is RIGHT NOW. Put the robot exactly here
+// before pressing INIT: x inches, y inches, heading in radians.
+        follower.setPose(new Pose(10, 10, Math.toRadians(0)));
+        VincentPanelsDrawing.init();     // set up the Panels field view
 
     }
 
@@ -151,6 +160,21 @@ public class TeleOpMecanumMarkII extends OpMode {
         telemetry.addData("Intake Direction" , intake.getPower());
         telemetry.addData("Transfer Current Direction" , transfer.getPower());
         telemetry.update();
+        // --- READ THE ROBOT'S POSITION ---
+// This asks the Pinpoint for a new reading. Do NOT call follower.update()
+// in this file: that one drives the motors and would fight your stick code.
+        follower.localizer.update();
+        Pose pose = follower.pose();
+        VincentPanelsDrawing.drawRobot(pose);   // draw the robot at its current position
+        VincentPanelsDrawing.update();          // send the picture to Panels
+
+        double robotX = pose.x();                          // inches
+        double robotY = pose.y();                          // inches
+        double robotHeadingDeg = Math.toDegrees(pose.heading());  // radians -> degrees
+
+        telemetry.addData("Robot X (in)", "%.2f", robotX);
+        telemetry.addData("Robot Y (in)", "%.2f", robotY);
+        telemetry.addData("Robot Heading (deg)", "%.1f", robotHeadingDeg);
 
 
     }
