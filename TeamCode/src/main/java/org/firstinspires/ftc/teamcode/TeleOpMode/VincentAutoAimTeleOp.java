@@ -74,12 +74,12 @@ public class VincentAutoAimTeleOp extends OpMode {
     // The aim is only as good as this! Put the robot EXACTLY here at INIT.
     // (10, 10, 0) is what TeleOpMecanumIV uses.
     // START_* is only used at INIT. Later, when you have an autonomous, change START_*
-    // to where the autonomous ends. The d-pad left reset does NOT use these (see RESET_* below).
+    // to where the autonomous ends. The BACK reset does NOT use these (see RESET_* below).
     public static double START_X = 10;
     public static double START_Y = 10;
     public static double START_HEADING_DEG = 0;
 
-    // ----- ODOMETRY RESET POINT (d-pad left) -----
+    // ----- ODOMETRY RESET POINT (BACK button) -----
     // A FIXED spot on the field you can always put the robot on and press Y to fix
     // the odometry. It is the same as the current start (10, 10, 0) and stays here even
     // if START_* changes later for an autonomous. Put the robot EXACTLY here (center of
@@ -358,8 +358,8 @@ public class VincentAutoAimTeleOp extends OpMode {
         double robotY = pose.y();                 // inches
         double robotHeading = pose.heading();     // radians, CCW positive
 
-        // D-pad LEFT: "I put the robot on the RESET point" -> reset the odometry pose.
-        boolean resetNow = gamepad1.dpad_left;
+        // BACK button: "I put the robot on the RESET point" -> reset the odometry pose.
+        boolean resetNow = gamepad1.back;
         if (resetNow && !lastReset) {
             applyResetPose();
             hasLastPose = false;
@@ -626,7 +626,7 @@ public class VincentAutoAimTeleOp extends OpMode {
         follower.setPose(new Pose(START_X, START_Y, Math.toRadians(START_HEADING_DEG)));
     }
 
-    /** Tell Pedro "the robot is on the fixed RESET point right now". (Y button.) */
+    /** Tell Pedro "the robot is on the fixed RESET point right now". (BACK button.) */
     private void applyResetPose() {
         follower.setPose(new Pose(RESET_X, RESET_Y, Math.toRadians(RESET_HEADING_DEG)));
     }
