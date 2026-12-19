@@ -23,19 +23,18 @@ package org.firstinspires.ftc.teamcode.TeleOpMode;
 import com.bylazar.configurables.annotations.Configurable;   // Panels live-tuning tag
 import com.pedropathing.follower.Follower;                    // Pedro: tracks where the robot is
 import com.pedropathing.math.Pose;                            // Pedro: an (x, y, heading) position
+import org.firstinspires.ftc.teamcode.PositStorage;           // pose saved by the autonomous
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;        // base class for a TeleOp program
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;        // makes it show up on the Driver Station
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;             // motor class that supports setVelocity()
 import com.qualcomm.robotcore.util.ElapsedTime;               // a stopwatch (Python: time.time())
-// LIGHTS (later): when you add the goBILDA PWM light, also add this import:
-// import com.qualcomm.robotcore.hardware.Servo;
 
 import org.firstinspires.ftc.teamcode.pedro.Constants;        // the team's Pedro setup (read-only use)
 
 // @Configurable = "show my public static variables in Panels so I can edit them live".
 @Configurable
-@TeleOp(name = "Vincent Auto Aim", group = "Competition")
+@TeleOp(name = "Mark IX", group = "Competition")
 public class VincentAutoAimTeleOp extends OpMode {
 
     // =================================================================
@@ -47,6 +46,11 @@ public class VincentAutoAimTeleOp extends OpMode {
     // ----- Mechanism speeds (encoder ticks per second; max about 2800) -----
     public static double INTAKE_VELOCITY   = 2800;
     public static double TRANSFER_VELOCITY = 2800;
+    // Tuned shooter PIDF (from the shooter tuner). The autos use these same numbers.
+    public static double SHOOTER_P = 35;
+    public static double SHOOTER_I = 0;
+    public static double SHOOTER_D = 0;
+    public static double SHOOTER_F = 11.73;
     public static double SHOOTER_VELOCITY  = 1450;   // manual speed (the last-resort fallback, see SECTION C)
 
     // =================================================================
@@ -56,10 +60,10 @@ public class VincentAutoAimTeleOp extends OpMode {
     //
     // HOW AUTO-AIM DECIDES TO TURN THE ROBOT (every loop):
     //   aim is wanted  = (USE_AIM_ZONES and robot is inside an aim zone and
-    //                     the master switch is on)   OR   Y is held
+    //                     the master switch is on)   OR   LEFT TRIGGER is held
     //   aim is active  = aim is wanted AND the driver is NOT pushing the right stick
     //   -> the driver can always grab the turn back by moving the right stick.
-    //   -> holding Y aims ANYWHERE on the field, even outside the zones.
+    //   -> holding the LEFT TRIGGER aims ANYWHERE on the field, even outside the zones.
     //   -> D-PAD UP toggles the master switch (turn zone auto-aim off/on mid-match).
     //
     // Leave this FALSE until you have replaced the placeholder zones with
@@ -68,18 +72,51 @@ public class VincentAutoAimTeleOp extends OpMode {
 
     // ----- Where the robot starts on the field (Pedro inches / degrees) -----
     // The aim is only as good as this! Put the robot EXACTLY here at INIT.
-    // (10, 10, 0) is what TeleOpMecanumIV uses. Press BACK to re-apply it.
+    // (10, 10, 0) is what TeleOpMecanumIV uses.
+    // START_* is only used at INIT. Later, when you have an autonomous, change START_*
+    // to where the autonomous ends. The Y button does NOT use these (see RESET_* below).
     public static double START_X = 10;
     public static double START_Y = 10;
     public static double START_HEADING_DEG = 0;
 
-    // ----- Hive (target) positions, Pedro inches -----
-    // COPIED from TeleOpMecanumIV / HiveCalc. I could not check them against
-    // the Biobuzz field drawing, so measure and fix them if aiming looks off.
-    public static double RED_TARGET_X  = 58;
+    // ----- ODOMETRY RESET POINT (Y button) -----
+    // A FIXED spot on the field you can always put the robot on and press Y to fix
+    // the odometry. It is the same as the current start (10, 10, 0) and stays here even
+    // if START_* changes later for an autonomous. Put the robot EXACTLY here (center of
+    // the robot, facing RESET_HEADING_DEG) before pressing Y.
+    public static double RESET_X = 10;
+    public static double RESET_Y = 10;
+    public static double RESET_HEADING_DEG = 0;
+
+    // ----- Auto-align button: hold the LEFT TRIGGER past this much (0 to 1) -----
+    public static double AIM_TRIGGER_THRESHOLD = 0.5;
+
+    // ----- Hive PIVOT positions, Pedro inches -----
+    // These are the pivot point of each hive (the old aim point).
+    // COPIED from TeleOpMecanumIV / HiveCalc. Measure and fix them if aiming looks off.
+    public static double RED_TARGET_X  = 60;
     public static double RED_TARGET_Y  = 72;
     public static double BLUE_TARGET_X = 84;
     public static double BLUE_TARGET_Y = 72;
+
+    // ----- Two-sided hive: the aim point moves along the hive depending on which half
+    // of the field the robot is on. -----
+    // The aim point = pivot +/- HIVE_AIM_OFFSET_IN, measured along the hive.
+    // USE_SPLIT_AIM false -> always aim at the pivot (the old behavior).
+    public static boolean USE_SPLIT_AIM = true;
+    public static double HIVE_AIM_OFFSET_IN = 18.5;    // measured: 18.5 inches from the pivot, along the hive
+    // Which way the hive runs, in field degrees: 0 = along +X, 90 = along +Y.
+    // ASSUMED 90 (along Y). CHANGE THIS if the hive runs the other way.
+    public static double HIVE_AXIS_DEG = 90;
+    // The "half of the field" line goes through the pivot, square to the hive.
+    // With the axis at 90 that means: robot y above the pivot y = one half, below = the other.
+    // true  -> aim at the hive end on the SAME half the robot is on
+    // false -> aim at the end on the OPPOSITE half
+    // ASSUMED true. If the robot aims at the wrong end, flip this in Panels.
+    public static boolean AIM_END_ON_ROBOT_SIDE = true;
+    // Near the dividing line the choice could flicker, so it only switches after the robot
+    // is this many inches past the line (keeps the last choice in between).
+    public static double SPLIT_HYSTERESIS_IN = 3;
 
     // If your shooter does NOT point out the front of the robot, put the angle
     // here (degrees, CCW positive). 0 = shooter points where the robot faces.
@@ -114,14 +151,17 @@ public class VincentAutoAimTeleOp extends OpMode {
     // turn the robot (you keep the right stick). Use it for the first test.
     public static boolean AIM_DRIVE_ENABLED = true;
 
-    // ----- Driving -----
-    // FIELD_CENTRIC true: pushing the stick "up" moves the robot toward the same
-    // part of the field no matter where the robot faces. You NEED this for a turret-
-    // like aim, otherwise the stick directions keep spinning around with the robot.
-    // DRIVER_FORWARD_FIELD_DEG = which field direction "stick up" means.
-    //   90 = toward +Y (same as TeleOpMecanumIV). Use -90 if you drive from the other end.
-    public static boolean FIELD_CENTRIC = false;
-    public static double DRIVER_FORWARD_FIELD_DEG = 90;
+    // ----- Driving (ALWAYS field-centric now) -----
+    // Pushing the left stick "up" moves the robot toward the same part of the field no
+    // matter where the robot faces. The driver stands on their alliance's side, so "up"
+    // means "perpendicular to that alliance's hive":
+    //   RED  driver: stick up = HIVE_AXIS_DEG - 90   (0 deg = toward +X when the hive runs along Y)
+    //   BLUE driver: stick up = HIVE_AXIS_DEG + 90   (180 deg = toward -X, the opposite side)
+    // Field directions in degrees: 0 = +X, 90 = +Y, 180 = -X, -90 = -Y.
+    // ASSUMED from the hive axis. If "up" drives the wrong way for an alliance, add 180 to
+    // its number (0 <-> 180) in Panels, or type the direction you want.
+    public static double DRIVER_FORWARD_RED_DEG  = HIVE_AXIS_DEG - 90;
+    public static double DRIVER_FORWARD_BLUE_DEG = HIVE_AXIS_DEG + 90;
 
     // Draw the robot, hive and aim line on the Panels Field view.
     // Turn it off in Panels if the drawing ever causes trouble.
@@ -184,7 +224,6 @@ public class VincentAutoAimTeleOp extends OpMode {
     private Follower follower;                // gives us the robot's position (x, y, heading)
     private DcMotor leftDriveF, leftDriveB, rightDriveF, rightDriveB;
     private DcMotorEx intakeMotor, transferMotor, shooterMotor;
-    // LIGHTS (later): private Servo aimLight;   // the goBILDA PWM light is driven like a servo
 
     // ----- Helper objects from VincentAimLogic.java -----
     private final VincentAimLogic.TurnController turnController = new VincentAimLogic.TurnController();
@@ -199,8 +238,9 @@ public class VincentAutoAimTeleOp extends OpMode {
     private boolean transferOn = false;
     private boolean shooterOn = false;
     private boolean zoneAimMaster = true;  // D-PAD UP toggles this (only matters when USE_AIM_ZONES)
-    private boolean lastBack = false;      // for "was BACK just pressed?"
+    private boolean lastReset = false;     // for "was Y (reset) just pressed?"
     private boolean lastAimActive = false; // for "did aiming just start?"
+    private int hiveHalf = 1;                  // +1 or -1: which half of the field the robot is on (see HIVE_AXIS_DEG)
 
     // ----- Alliance (picked during INIT with the d-pad) -----
     private boolean isRed = true;
@@ -225,7 +265,18 @@ public class VincentAutoAimTeleOp extends OpMode {
         // --- Pedro: where is the robot? ---
         // Same call TeleOpMecanumIV uses. (This is your PID-tuned Pedro setup.)
         follower = Constants.create(hardwareMap);
-        applyStartPose();
+        if (PositStorage.hasAutonomousPose) {
+            // An autonomous just ran: continue from where it ended.
+            follower.setPose(PositStorage.autonomousEndPose);
+            PositStorage.hasAutonomousPose = false;   // use it once; a re-INIT starts from START_*
+        } else {
+            applyStartPose();                         // normal start (START_X, START_Y, START_HEADING_DEG)
+        }
+        // Alliance: if an autonomous ran, use its alliance. (D-pad left/right during INIT can
+        // still change it.) Not cleared, so a re-INIT keeps the same alliance.
+        if (PositStorage.hasAutonomousAlliance) {
+            isRed = PositStorage.autonomousIsRed;
+        }
         VincentPanelsDrawing.init();      // set up the Panels field view
 
         // --- Drive motors: same names and directions as the team's code ---
@@ -252,13 +303,9 @@ public class VincentAutoAimTeleOp extends OpMode {
         intakeMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         transferMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         shooterMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        // Apply the tuned shooter PIDF.
+        shooterMotor.setVelocityPIDFCoefficients(SHOOTER_P, SHOOTER_I, SHOOTER_D, SHOOTER_F);
 
-        // LIGHTS (later): connect the light. The name must match the Robot Configuration
-        // (add a "Servo" device with this name on the port the light is plugged into).
-        // aimLight = hardwareMap.get(Servo.class, "aimLight");
-
-        telemetry.addData("Status", "Initialized");
-        telemetry.update();
     }
 
     // =================================================================
@@ -269,9 +316,8 @@ public class VincentAutoAimTeleOp extends OpMode {
         if (gamepad1.dpad_left)  isRed = true;     // d-pad LEFT  = RED hive
         if (gamepad1.dpad_right) isRed = false;    // d-pad RIGHT = BLUE hive
 
+        // Only line kept during INIT: shows which alliance is selected.
         telemetry.addData("Alliance (d-pad left=RED, right=BLUE)", isRed ? "RED" : "BLUE");
-        telemetry.addData("Robot must be placed at", "x=%.1f y=%.1f heading=%.0f deg",
-                START_X, START_Y, START_HEADING_DEG);
         telemetry.update();
     }
 
@@ -312,22 +358,41 @@ public class VincentAutoAimTeleOp extends OpMode {
         double robotY = pose.y();                 // inches
         double robotHeading = pose.heading();     // radians, CCW positive
 
-        // BACK button: "I put the robot back at the start spot" -> reset the pose.
-        boolean backNow = gamepad1.back;
-        if (backNow && !lastBack) {
-            applyStartPose();
+        // Y button: "I put the robot on the RESET point" -> reset the odometry pose.
+        boolean resetNow = gamepad1.y;
+        if (resetNow && !lastReset) {
+            applyResetPose();
             hasLastPose = false;
             hasLastDesired = false;
         }
-        lastBack = backNow;
+        lastReset = resetNow;
 
         updateMotionEstimate(robotX, robotY, robotHeading, dt);
 
         // ------------------------------------------------------------
         // STEP 3: geometry. Distance to the hive and which way to face.
         // ------------------------------------------------------------
-        double targetX = isRed ? RED_TARGET_X : BLUE_TARGET_X;
-        double targetY = isRed ? RED_TARGET_Y : BLUE_TARGET_Y;
+        // The pivot point of this alliance's hive.
+        double pivotX = isRed ? RED_TARGET_X : BLUE_TARGET_X;
+        double pivotY = isRed ? RED_TARGET_Y : BLUE_TARGET_Y;
+
+        // Start by aiming at the pivot. If USE_SPLIT_AIM is on, slide the aim point along the hive.
+        double targetX = pivotX;
+        double targetY = pivotY;
+        if (USE_SPLIT_AIM) {
+            // "axis" = a length-1 arrow pointing along the hive.
+            double axisX = Math.cos(Math.toRadians(HIVE_AXIS_DEG));
+            double axisY = Math.sin(Math.toRadians(HIVE_AXIS_DEG));
+            // along = how far the robot is from the pivot, measured along the hive
+            // (positive = toward the arrow's tip). That tells us which half we are on.
+            double along = (robotX - pivotX) * axisX + (robotY - pivotY) * axisY;
+            if (along > SPLIT_HYSTERESIS_IN)       hiveHalf = 1;
+            else if (along < -SPLIT_HYSTERESIS_IN) hiveHalf = -1;
+            // Python: end = hiveHalf if AIM_END_ON_ROBOT_SIDE else -hiveHalf
+            int end = AIM_END_ON_ROBOT_SIDE ? hiveHalf : -hiveHalf;
+            targetX = pivotX + end * HIVE_AIM_OFFSET_IN * axisX;
+            targetY = pivotY + end * HIVE_AIM_OFFSET_IN * axisY;
+        }
 
         double distance = VincentAimLogic.distanceTo(robotX, robotY, targetX, targetY);
 
@@ -357,9 +422,9 @@ public class VincentAutoAimTeleOp extends OpMode {
         }
         boolean inAimZone = (aimZone != null);
 
-        boolean yHeld = gamepad1.y;                                          // manual aim anywhere
+        boolean aimHeld = gamepad1.left_trigger > AIM_TRIGGER_THRESHOLD;     // manual aim anywhere (LEFT TRIGGER)
         boolean zoneAim = zoneAimMaster && inAimZone;                        // automatic aim in a zone
-        boolean aimWanted = yHeld || zoneAim;
+        boolean aimWanted = aimHeld || zoneAim;
         boolean driverTurning = Math.abs(gamepad1.right_stick_x) > DRIVER_TURN_OVERRIDE;
         boolean aimActive = aimWanted && !driverTurning;                     // the driver's stick always wins
 
@@ -383,22 +448,17 @@ public class VincentAutoAimTeleOp extends OpMode {
 
         // ------------------------------------------------------------
         // STEP 6: driving
-        //   left stick  = move (field-centric if FIELD_CENTRIC, otherwise robot-centric)
+        //   left stick  = move (always field-centric, direction depends on the alliance)
         //   right stick = turn (the aim takes over turning while aim is active)
         // ------------------------------------------------------------
         double stickX = gamepad1.left_stick_x;
         double stickY = -gamepad1.left_stick_y;          // FTC stick up is negative, so flip it
 
-        double drive;
-        double strafe;
-        if (FIELD_CENTRIC || yHeld) {
-            double[] moves = VincentAimLogic.fieldCentric(stickX, stickY, DRIVER_FORWARD_FIELD_DEG, robotHeading);
-            drive = moves[0];
-            strafe = moves[1];
-        } else {
-            drive = stickY;
-            strafe = stickX;
-        }
+        // Which field direction does "stick up" mean for this alliance's driver?
+        double driverForwardDeg = isRed ? DRIVER_FORWARD_RED_DEG : DRIVER_FORWARD_BLUE_DEG;
+        double[] moves = VincentAimLogic.fieldCentric(stickX, stickY, driverForwardDeg, robotHeading);
+        double drive = moves[0];
+        double strafe = moves[1];
 
         double turn;
         if (aimActive && AIM_DRIVE_ENABLED) {
@@ -431,9 +491,6 @@ public class VincentAutoAimTeleOp extends OpMode {
         boolean looseOk  = allReadyConditionsOk(READY_STAY_MULTIPLIER, aimActive, shooterTarget, shooterActual,
                 headingError, choice.valid);
         boolean ready = readyChecker.update(strictOk, looseOk, dt, READY_HOLD_SECONDS);
-
-        // "Aimed" = aiming is running and we face the hive within tolerance. (For the lights.)
-        boolean aimed = aimActive && headingOk(1.0, headingError);
 
         // ------------------------------------------------------------
         // STEP 10: decide each mechanism motor's speed.
@@ -474,40 +531,12 @@ public class VincentAutoAimTeleOp extends OpMode {
         }
 
         // ------------------------------------------------------------
-        // STEP 11: lights (hook for later)
-        // ------------------------------------------------------------
-        updateIndicatorLights(inAimZone, aimed, ready);
-
-        // ------------------------------------------------------------
         // STEP 12: telemetry (what you see on the Driver Station)
         // ------------------------------------------------------------
-        telemetry.addData(">>> READY TO SHOOT", ready ? "YES  (hold right trigger)" : "no");
-        telemetry.addData("Aim zone", USE_AIM_ZONES
-                ? (inAimZone ? aimZone.name : "outside all aim zones")
-                : "zones OFF (USE_AIM_ZONES = false)");
-        telemetry.addData("Aim active", aimActive + (zoneAim ? "  (zone)" : "") + (yHeld ? "  (Y held)" : "")
-                + (driverTurning && aimWanted ? "  (driver stick overriding)" : "")
-                + (AIM_DRIVE_ENABLED ? "" : "  [DRY RUN: not turning]"));
-        telemetry.addData("Zone auto-aim master (d-pad up)", zoneAimMaster);
-        telemetry.addData("Alliance", isRed ? "RED" : "BLUE");
-        telemetry.addData("Pose", "x=%.1f  y=%.1f  heading=%.1f deg",
-                robotX, robotY, Math.toDegrees(robotHeading));
-        telemetry.addData("Hive distance (in)", "%.1f", distance);
-        telemetry.addData("Heading error (deg)", "%.1f", Math.toDegrees(headingError));
-        telemetry.addData("Hive sweep rate (deg/s)", "%.1f", Math.toDegrees(desiredRateRadPerSec));
-        telemetry.addData("Turn power out", "%.2f", AIM_TURN_DIRECTION * aimOutput);
-        telemetry.addData("Shooter speed source", choice.source + (choice.valid ? "" : "  (NOT VALID HERE)"));
-        telemetry.addData("Shooter target / actual (tps)", "%.0f / %.0f", shooterTarget, shooterActual);
-        telemetry.addData("Shooter actual (rpm)", "%.0f", shooterActual * 60.0 / SHOOTER_TICKS_PER_REV);
-        telemetry.addData("Robot speed (in/s) / turn (deg/s)", "%.1f / %.1f",
-                speedInPerSec, Math.toDegrees(turnRateRadPerSec));
-        // Which of the ready conditions are good right now? (tight tolerances)
-        // READY needs all of them true. Whichever says false is what to fix.
-        telemetry.addData("Check: aimed at hive", headingOk(1.0, headingError));
-        telemetry.addData("Check: shooter at speed", shooterOk(1.0, shooterTarget, shooterActual));
-        telemetry.addData("Check: robot still", stillOk(1.0));
-        telemetry.addData("Check: valid shooting spot", choice.valid);
-        telemetry.addData("Intake / Transfer target", "%.0f / %.0f", intakeTarget, transferTarget);
+        // Only these three lines are shown: target / actual speed (ticks per second).
+        telemetry.addData("Intake target / actual", "%.0f / %.0f", intakeTarget, intakeMotor.getVelocity());
+        telemetry.addData("Transfer target / actual", "%.0f / %.0f", transferTarget, transferMotor.getVelocity());
+        telemetry.addData("Shooter target / actual", "%.0f / %.0f", shooterTarget, shooterActual);
         telemetry.update();
     }
 
@@ -589,43 +618,17 @@ public class VincentAutoAimTeleOp extends OpMode {
     }
 
     // =================================================================
-    // === LIGHTS HOOK (for the goBILDA PWM lights you will add later) ==
-    // =================================================================
-    //
-    // This method is called every loop with three yes/no answers:
-    //   inAimZone : the robot is inside an AIM ZONE  (area where auto-aim works)
-    //   aimed     : auto-aim is running AND we face the hive within tolerance
-    //   ready     : the full READY check passed (aimed + shooter at speed + still + valid spot)
-    //
-    // Right now it does nothing, so there is nothing to wire up yet. To add the light:
-    //   1. Plug the light into a servo port and add a "Servo" named "aimLight"
-    //      to the Robot Configuration.
-    //   2. Uncomment the three "LIGHTS (later)" lines: the Servo import at the top,
-    //      the "private Servo aimLight;" field, and the hardwareMap line in init().
-    //   3. Uncomment the code below and fill in the position numbers. The light turns a
-    //      servo-style PWM signal (0.0 to 1.0) into a color, so each color is just a
-    //      setPosition() number. Get the numbers from goBILDA's PWM-to-color chart
-    //      for the RGB Indicator Light (I have not hardcoded any, so you aren't
-    //      handed wrong colors).
-    //
-    // private static final double LIGHT_OFF   = 0.0;   // TODO from goBILDA's chart
-    // private static final double LIGHT_ZONE  = 0.0;   // TODO: "in aim zone" color
-    // private static final double LIGHT_AIMED = 0.0;   // TODO: "aimed" color
-    // private static final double LIGHT_READY = 0.0;   // TODO: "ready to shoot" color
-    private void updateIndicatorLights(boolean inAimZone, boolean aimed, boolean ready) {
-        // if (ready)            aimLight.setPosition(LIGHT_READY);
-        // else if (aimed)       aimLight.setPosition(LIGHT_AIMED);
-        // else if (inAimZone)   aimLight.setPosition(LIGHT_ZONE);
-        // else                  aimLight.setPosition(LIGHT_OFF);
-    }
-
-    // =================================================================
     // HELPER METHODS (like extra def functions in Python)
     // =================================================================
 
-    /** Tell Pedro "the robot is at the start position right now". */
+    /** Tell Pedro "the robot is at the start position right now". (Used at INIT.) */
     private void applyStartPose() {
         follower.setPose(new Pose(START_X, START_Y, Math.toRadians(START_HEADING_DEG)));
+    }
+
+    /** Tell Pedro "the robot is on the fixed RESET point right now". (Y button.) */
+    private void applyResetPose() {
+        follower.setPose(new Pose(RESET_X, RESET_Y, Math.toRadians(RESET_HEADING_DEG)));
     }
 
     /**

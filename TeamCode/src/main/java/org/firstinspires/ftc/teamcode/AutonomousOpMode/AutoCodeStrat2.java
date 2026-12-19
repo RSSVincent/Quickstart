@@ -84,6 +84,9 @@ public class AutoCodeStrat2 extends OpMode {
     @Override
     public void stop() {
         PositStorage.autonomousEndPose = follower.pose(); //saves your position in that file
+        PositStorage.autonomousIsRed = true;   // this auto is for the RED alliance
+        PositStorage.hasAutonomousAlliance = true;
+        // (ASSUMED RED: this auto starts on the low-x side like the red autos. Change to false if it is for BLUE.)
 
     }
 }
