@@ -32,18 +32,17 @@ public class AutoCodeSingleCycleR extends OpMode{
     private DcMotor intake;
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
-    // ----- Shooter command settings -----
-    // The most time (ms) we wait for the shooter to reach speed. After this we feed anyway.
-    private static final long SPINUP_MAX_MS = 3000;
-    // How long (ms) the transfer feeds once the shooter is up to speed.
-    private static final long FEED_MS = 2000;
+    // ----- Shooting sequence (step by step) -----
+    //   1. spin the flywheel for SPINUP_MS
+    //   2. run the intake + transfer for FEED_MS (flywheel keeps spinning)
+    //   3. stop everything, then drive to park
+    private static final long SPINUP_MS = 3500;
+    private static final long FEED_MS = 3500;
     // true = the path to the shoot spot ends already FACING the hive (the "snap").
     private static final boolean SNAP_TO_HIVE = true;
-    // When the current shot started (milliseconds). Set at the start of shoot1().
+    // Timestamps (ms) for the waits below.
     private long shootStart = 0;
-    // When feeding started (ms), and the speed (ticks/sec) the shooter is told to reach.
     private long feedStart = 0;
-    private double shooterTargetTps = 0;
 
     /**
      * Where to aim, using the SAME aim point as VincentAutoAimTeleOp (RED hive):
@@ -87,10 +86,11 @@ public class AutoCodeSingleCycleR extends OpMode{
      * Shoots one ball from wherever the robot is right now (RED alliance):
      *   1. find the aim point and the distance to it (same as the TeleOp auto-aim)
      *   2. pick the shooter speed the same way the TeleOp does
-     *   3. spin the flywheel, wait for spin-up, run the transfer, then stop everything
+     *   3. spin the flywheel (SPINUP_MS), run intake + transfer (FEED_MS), then stop everything
      */
     public Command shoot1(){
         return sequential(
+                // STEP 1: pick the speed (same as the TeleOp) and spin the flywheel up.
                 instant(() -> {
                     shootStart = System.currentTimeMillis();
 
@@ -98,35 +98,25 @@ public class AutoCodeSingleCycleR extends OpMode{
                     double[] aim = aimPoint(pose.x(), pose.y());
                     double distance = VincentAimLogic.distanceTo(pose.x(), pose.y(), aim[0], aim[1]);
 
-                    shooterTargetTps = chooseShooterVelocity(pose.x(), pose.y(), distance);
-                    flywheel.setVelocity(shooterTargetTps);
+                    flywheel.setVelocity(chooseShooterVelocity(pose.x(), pose.y(), distance));
                 }),
+                waitUntil(() -> System.currentTimeMillis() >= shootStart + SPINUP_MS),
 
-                // SPEED CHECK: wait until the shooter is within READY_SHOOTER_TOL (ticks/sec,
-                // the same number the TeleOp uses) of its target. If that never happens,
-                // give up waiting after SPINUP_MAX_MS and feed anyway.
-                waitUntil(() -> shooterAtSpeed()
-                        || System.currentTimeMillis() >= shootStart + SPINUP_MAX_MS),
-
+                // STEP 2: run the intake and transfer (flywheel keeps spinning).
                 instant(() -> {
                     feedStart = System.currentTimeMillis();
+                    intake.setPower(1);
                     transfer.setPower(1);
                 }),
-
                 waitUntil(() -> System.currentTimeMillis() >= feedStart + FEED_MS),
 
+                // STEP 3: stop everything. The next command in autoBot() drives to park.
                 instant(() -> {
+                    intake.setPower(0);
                     transfer.setPower(0);
                     flywheel.setPower(0);
                 })
         );
-    }
-
-    /** True when the shooter speed is within the TeleOp's READY tolerance of its target. */
-    private boolean shooterAtSpeed() {
-        return shooterTargetTps > 0
-                && Math.abs(flywheel.getVelocity() - shooterTargetTps)
-                        <= VincentAutoAimTeleOp.READY_SHOOTER_TOL;
     }
 
     /**
@@ -165,6 +155,9 @@ public class AutoCodeSingleCycleR extends OpMode{
         flywheel = hardwareMap.get(DcMotorEx.class, "shooter");
         transfer = hardwareMap.get(DcMotor.class, "transfer");
         intake   = hardwareMap.get(DcMotor.class, "intake");
+        // Same directions as the TeleOp (its INTAKE_REVERSED = true, TRANSFER_REVERSED = false).
+        intake.setDirection(DcMotor.Direction.REVERSE);
+        transfer.setDirection(DcMotor.Direction.FORWARD);
         flywheel.setMode(DcMotor.RunMode.RUN_USING_ENCODER);   // needed for setVelocity()
         // Apply the tuned shooter PIDF (numbers live in VincentAutoAimTeleOp).
         flywheel.setVelocityPIDFCoefficients(VincentAutoAimTeleOp.SHOOTER_P, VincentAutoAimTeleOp.SHOOTER_I,

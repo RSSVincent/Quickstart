@@ -74,12 +74,12 @@ public class VincentAutoAimTeleOp extends OpMode {
     // The aim is only as good as this! Put the robot EXACTLY here at INIT.
     // (10, 10, 0) is what TeleOpMecanumIV uses.
     // START_* is only used at INIT. Later, when you have an autonomous, change START_*
-    // to where the autonomous ends. The Y button does NOT use these (see RESET_* below).
+    // to where the autonomous ends. The d-pad left reset does NOT use these (see RESET_* below).
     public static double START_X = 10;
     public static double START_Y = 10;
     public static double START_HEADING_DEG = 0;
 
-    // ----- ODOMETRY RESET POINT (Y button) -----
+    // ----- ODOMETRY RESET POINT (d-pad left) -----
     // A FIXED spot on the field you can always put the robot on and press Y to fix
     // the odometry. It is the same as the current start (10, 10, 0) and stays here even
     // if START_* changes later for an autonomous. Put the robot EXACTLY here (center of
@@ -127,8 +127,8 @@ public class VincentAutoAimTeleOp extends OpMode {
     //   c.headingFeedback.set(Controller.proportional(3.5555...))
     // so 3.56 is the P gain you already tuned for heading. AIM_KD and AIM_KS are
     // starting guesses (Pedro's tuning doesn't give an equivalent), so tune those.
-    public static double AIM_KP = 4;    // power per radian of error. Too low = lazy, too high = wobbles
-    public static double AIM_KD = 0.259;    // brake. Raise it if the robot overshoots / wobbles
+    public static double AIM_KP = 2.75;    // power per radian of error. Too low = lazy, too high = wobbles
+    public static double AIM_KD = .3;    // brake. Raise it if the robot overshoots / wobbles
     public static double AIM_KS = 0.05;    // minimum power to get moving. Raise if it stalls just short
     public static double AIM_MAX_POWER = 1;       // cap on turning power (0..1) for safety
     public static double AIM_DEADBAND_DEG = 1.0;    // inside this many degrees: stop turning
@@ -358,8 +358,8 @@ public class VincentAutoAimTeleOp extends OpMode {
         double robotY = pose.y();                 // inches
         double robotHeading = pose.heading();     // radians, CCW positive
 
-        // Y button: "I put the robot on the RESET point" -> reset the odometry pose.
-        boolean resetNow = gamepad1.y;
+        // D-pad LEFT: "I put the robot on the RESET point" -> reset the odometry pose.
+        boolean resetNow = gamepad1.dpad_left;
         if (resetNow && !lastReset) {
             applyResetPose();
             hasLastPose = false;
